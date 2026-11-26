@@ -290,6 +290,10 @@ if (Test-Path $runSrc) {
     $runContent  = $runContent -replace "\`$root\s*=\s*'[^']+'", "`$root    = '$($Cfg.LaravelRoot)'"
     $runPatched  = Join-Path $ProjectRoot "deploy\run-$Target.php"
     [System.IO.File]::WriteAllText($runPatched, $runContent, [System.Text.UTF8Encoding]::new($false))
+    # The project copy into $TempDir ran earlier, so the ZIP held the PREVIOUS
+    # build's run-{target}.php (2026-11-26: one that still seeded). Write the
+    # fresh one into the ZIP tree as well.
+    [System.IO.File]::WriteAllText((Join-Path $TempDir "deploy\run-$Target.php"), $runContent, [System.Text.UTF8Encoding]::new($false))
     Write-Host "    OK deploy\run-$Target.php patched (root=$($Cfg.LaravelRoot))" -ForegroundColor Green
 } else {
     Write-Host '    WARNING: deploy\run.php not found - skipping run patch' -ForegroundColor DarkGray
