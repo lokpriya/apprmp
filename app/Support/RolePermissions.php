@@ -206,7 +206,8 @@ class RolePermissions
                 // Feedback
                 'feedback.view','feedback.manage','feedback.delete',
                 // Settings
-                'settings.general','settings.wards','settings.survey_options',
+                // (survey options are super admin only — not in this role's ceiling)
+                'settings.general','settings.wards',
                 'settings.representatives','settings.employees','settings.gallery',
                 'settings.downloads','settings.content','settings.maintenance',
                 'settings.lock_unlock',
@@ -231,10 +232,6 @@ class RolePermissions
                 'review.view','review.approve','review.reject','review.escalate',
                 // Edit requests
                 'edit_requests.view','edit_requests.approve','edit_requests.reject',
-                // Reports
-                'reports.view','reports.export',
-                // Import (ward-scoped)
-                'import.households','import.institutions','import.businesses',
                 // Feedback
                 'feedback.view','feedback.manage',
             ],
@@ -250,10 +247,8 @@ class RolePermissions
                 'businesses.view','businesses.approve','businesses.reject',
                 // Review (includes bulk approve/reject via queue)
                 'review.view','review.approve','review.reject','review.escalate',
-                // Edit Requests
-                'edit_requests.view','edit_requests.request',
-                // Reports
-                'reports.view',
+                // Edit Requests (the request list itself is ward admin and up)
+                'edit_requests.request',
             ],
 
             'enumerator' => [
@@ -265,8 +260,6 @@ class RolePermissions
                 'institutions.view','institutions.create','institutions.edit','institutions.submit',
                 // Businesses
                 'businesses.view','businesses.create','businesses.edit','businesses.submit',
-                // Reports
-                'reports.view',
             ],
 
             // Keeps the श्रमदान passbooks of their assigned toles — nothing else.
@@ -274,6 +267,62 @@ class RolePermissions
                 'shramdaan.view','shramdaan.edit',
             ],
         ];
+    }
+
+    /** Any one of these opens the settings page; it then shows only the tabs granted. */
+    public const SETTINGS_PAGE = [
+        'settings.general', 'settings.wards', 'settings.representatives', 'settings.employees',
+        'settings.gallery', 'settings.downloads', 'settings.content', 'settings.maintenance',
+        'settings.lock_unlock',
+    ];
+
+    /**
+     * The most each role can ever be given — what its pages and routes allow.
+     *
+     * A checkbox outside this list could never do anything for that role (an
+     * enumerator cannot reach the publish queue however its list is ticked),
+     * so the permission page shows it disabled and effective() never grants
+     * it. Inside this list every checkbox is enforced. super_admin is absent
+     * on purpose: it always has everything.
+     */
+    public static function ceiling(string $role): array
+    {
+        $record = fn (string $entity, array $actions) => array_map(fn ($a) => "$entity.$a", $actions);
+        $all    = self::allPermissions();
+
+        return match ($role) {
+            'super_admin'     => $all,
+            // Survey options stay super-admin only (they drive the sync mapping).
+            'municipal_admin' => array_values(array_diff($all, ['settings.survey_options'])),
+            'ward_admin'      => array_merge(
+                $record('households',   ['view', 'create', 'edit', 'delete', 'submit', 'approve', 'reject', 'publish', 'mark_deceased']),
+                $record('institutions', ['view', 'create', 'edit', 'delete', 'submit', 'approve', 'reject', 'publish']),
+                $record('businesses',   ['view', 'create', 'edit', 'delete', 'submit', 'approve', 'reject', 'publish']),
+                ['members.search', 'members.search_all_wards'],
+                ['shramdaan.view', 'shramdaan.edit', 'shramdaan.verify', 'shramdaan.manage', 'shramdaan.reports'],
+                ['review.view', 'review.approve', 'review.reject', 'review.escalate'],
+                ['edit_requests.view', 'edit_requests.approve', 'edit_requests.reject'],
+                ['feedback.view', 'feedback.manage', 'feedback.delete'],
+            ),
+            // Policies never let a reviewer delete or publish.
+            'ward_reviewer'   => array_merge(
+                $record('households',   ['view', 'create', 'edit', 'submit', 'approve', 'reject', 'mark_deceased']),
+                $record('institutions', ['view', 'create', 'edit', 'submit', 'approve', 'reject']),
+                $record('businesses',   ['view', 'create', 'edit', 'submit', 'approve', 'reject']),
+                ['members.search', 'members.search_all_wards'],
+                ['shramdaan.view', 'shramdaan.edit', 'shramdaan.verify', 'shramdaan.manage', 'shramdaan.reports'],
+                ['review.view', 'review.approve', 'review.reject', 'review.escalate'],
+                ['edit_requests.request'],
+            ),
+            'enumerator'      => array_merge(
+                $record('households',   ['view', 'create', 'edit', 'submit']),
+                $record('institutions', ['view', 'create', 'edit', 'submit']),
+                $record('businesses',   ['view', 'create', 'edit', 'submit']),
+                ['members.search', 'members.search_all_wards'],
+            ),
+            'tole_coordinator' => ['shramdaan.view', 'shramdaan.edit'],
+            default            => [],
+        };
     }
 
     /**
@@ -299,15 +348,17 @@ class RolePermissions
     public static function effective(string $role, ?array $saved): array
     {
         $defaults = self::defaults()[$role] ?? [];
-        if (!isset($saved[$role])) return $defaults;
 
-        $known     = $saved['_known'] ?? array_diff(self::allPermissions(), self::INTRODUCED_LATER);
-        $undecided = array_diff(self::allPermissions(), $known);
+        if (isset($saved[$role])) {
+            $known     = $saved['_known'] ?? array_diff(self::allPermissions(), self::INTRODUCED_LATER);
+            $undecided = array_diff(self::allPermissions(), $known);
+            $granted   = array_merge($saved[$role], array_intersect($defaults, $undecided));
+        } else {
+            $granted = $defaults;
+        }
 
-        return array_values(array_unique(array_merge(
-            $saved[$role],
-            array_intersect($defaults, $undecided),
-        )));
+        // Never more than the role's pages allow, whatever a saved list says.
+        return array_values(array_unique(array_intersect($granted, self::ceiling($role))));
     }
 
     /**

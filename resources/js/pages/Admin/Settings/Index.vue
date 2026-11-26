@@ -29,7 +29,7 @@
             <i class="fa-solid fa-lock-open text-green-500 text-xs"></i>
             <p class="text-[12px] font-semibold text-green-700">सम्पादन योग्य</p>
           </div>
-          <button @click="lockSettings"
+          <button v-if="$page.props.auth?.perms?.includes('settings.lock_unlock')" @click="lockSettings"
             class="inline-flex items-center gap-1.5 h-8 px-3 bg-[#1d273b] hover:bg-[#2d3a4f] text-white text-[12px] font-medium rounded-md transition-colors">
             <i class="fa-solid fa-lock text-[10px]"></i>
             लक गर्नुहोस्
@@ -3426,28 +3426,30 @@ function unlockSettings() { router.post('/admin/settings/unlock') }
 
 const tabs = computed(() => {
   const base = [
-    { key: 'general',         label: 'सामान्य',           icon: 'fa-solid fa-gear' },
-    { key: 'wards',           label: 'वडाहरू',            icon: 'fa-solid fa-map-pin' },
-    { key: 'toles',           label: 'टोल/बस्ती',        icon: 'fa-solid fa-location-dot' },
-    { key: 'profile',         label: 'प्रोफाइल',         icon: 'fa-solid fa-file-lines' },
-    { key: 'map',             label: 'नक्सा',            icon: 'fa-solid fa-map' },
-    { key: 'photo',           label: 'फोटो डाइरेक्टरी', icon: 'fa-solid fa-camera' },
-    { key: 'welcome',         label: 'स्वागत सन्देश',    icon: 'fa-solid fa-bullhorn' },
-    { key: 'representatives', label: 'जनप्रतिनिधि',      icon: 'fa-solid fa-people-group' },
-    { key: 'employees',       label: 'कर्मचारी',          icon: 'fa-solid fa-id-badge' },
-    { key: 'gallery',         label: 'फोटो ग्यालरी',     icon: 'fa-solid fa-images' },
-    { key: 'downloads',       label: 'डाउनलोड लिंक',     icon: 'fa-solid fa-link' },
-    { key: 'maintenance',     label: 'मर्मत अवस्था',      icon: 'fa-solid fa-triangle-exclamation' },
-    { key: 'survey_period',  label: 'सर्वेक्षण अवधि',   icon: 'fa-solid fa-calendar-check' },
-    { key: 'survey_rounds',  label: 'सर्वेक्षण राउन्ड', icon: 'fa-solid fa-flag' },
-    { key: 'google_sheets',  label: 'Google Sheets',      icon: 'fa-brands fa-google' },
-    { key: 'sync',           label: 'आयात/निर्यात',      icon: 'fa-solid fa-arrows-rotate' },
+    { key: 'general',         label: 'सामान्य',           icon: 'fa-solid fa-gear', perm: 'settings.general' },
+    { key: 'wards',           label: 'वडाहरू',            icon: 'fa-solid fa-map-pin', perm: 'settings.wards' },
+    { key: 'toles',           label: 'टोल/बस्ती',        icon: 'fa-solid fa-location-dot', perm: 'settings.wards' },
+    { key: 'profile',         label: 'प्रोफाइल',         icon: 'fa-solid fa-file-lines', perm: 'settings.content' },
+    { key: 'map',             label: 'नक्सा',            icon: 'fa-solid fa-map', perm: 'settings.content' },
+    { key: 'photo',           label: 'फोटो डाइरेक्टरी', icon: 'fa-solid fa-camera', perm: 'settings.content' },
+    { key: 'welcome',         label: 'स्वागत सन्देश',    icon: 'fa-solid fa-bullhorn', perm: 'settings.content' },
+    { key: 'representatives', label: 'जनप्रतिनिधि',      icon: 'fa-solid fa-people-group', perm: 'settings.representatives' },
+    { key: 'employees',       label: 'कर्मचारी',          icon: 'fa-solid fa-id-badge', perm: 'settings.employees' },
+    { key: 'gallery',         label: 'फोटो ग्यालरी',     icon: 'fa-solid fa-images', perm: 'settings.gallery' },
+    { key: 'downloads',       label: 'डाउनलोड लिंक',     icon: 'fa-solid fa-link', perm: 'settings.downloads' },
+    { key: 'maintenance',     label: 'मर्मत अवस्था',      icon: 'fa-solid fa-triangle-exclamation', perm: 'settings.maintenance' },
+    { key: 'survey_period',  label: 'सर्वेक्षण अवधि',   icon: 'fa-solid fa-calendar-check', perm: 'settings.general' },
+    { key: 'survey_rounds',  label: 'सर्वेक्षण राउन्ड', icon: 'fa-solid fa-flag', perm: 'settings.general' },
+    { key: 'google_sheets',  label: 'Google Sheets',      icon: 'fa-brands fa-google', perm: 'settings.general' },
+    { key: 'sync',           label: 'आयात/निर्यात',      icon: 'fa-solid fa-arrows-rotate', perm: 'settings.general' },
   ]
   if (props.isSuperAdmin) base.push({ key: 'license', label: 'लाइसेन्स', icon: 'fa-solid fa-shield-halved' })
-  return base
+  // Only the tabs भूमिका अनुमति grants (each save is checked on the server too)
+  const granted = new Set(usePage().props.auth?.perms ?? [])
+  return base.filter(t => !t.perm || granted.has(t.perm))
 })
 
-const activeTab    = ref(props.tab)
+const activeTab    = ref(tabs.value.some(t => t.key === props.tab) ? props.tab : tabs.value[0]?.key)
 const tabMenuOpen  = ref(false)
 const activeTabObj = computed(() => tabs.value.find(t => t.key === activeTab.value))
 

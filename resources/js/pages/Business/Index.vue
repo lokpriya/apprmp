@@ -21,7 +21,7 @@
           जम्मा <span class="font-semibold text-[#626976]">{{ businesses.meta?.total ?? 0 }}</span> व्यवसायहरू
         </p>
       </div>
-      <a v-if="!surveyFrozen" href="/businesses/create"
+      <a v-if="!surveyFrozen && $page.props.auth?.perms?.includes('businesses.create')" href="/businesses/create"
         class="inline-flex items-center gap-1.5 h-9 px-4 bg-orange-600 hover:bg-orange-700 text-white rounded text-[13px] font-medium transition">
         <i class="fa-solid fa-plus text-[11px]"></i> नयाँ व्यवसाय
       </a>
@@ -218,7 +218,7 @@
         <i class="fa-solid fa-store-slash text-5xl text-gray-200 mb-4 block"></i>
         <p class="text-gray-500 font-medium">कुनै व्यवसाय फेला परेन</p>
         <p class="text-xs text-gray-400 mt-1">फिल्टर परिवर्तन गर्नुस् वा नयाँ व्यवसाय थप्नुस्</p>
-        <a
+        <a v-if="$page.props.auth?.perms?.includes('businesses.create')"
           href="/businesses/create"
           class="mt-4 inline-flex items-center gap-2 bg-orange-600 text-white rounded-md px-4 py-2 text-sm font-medium hover:bg-orange-700 transition-colors"
         >

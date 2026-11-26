@@ -23,7 +23,7 @@
           घरधुरी
         </p>
       </div>
-      <a v-if="!surveyFrozen"
+      <a v-if="!surveyFrozen && $page.props.auth?.perms?.includes('households.create')"
         href="/households/create"
         class="inline-flex items-center gap-2 h-9 px-4 bg-[#206bc4] hover:bg-[#1a5ba8] text-white rounded text-[13px] font-medium transition"
       >
@@ -207,7 +207,7 @@
         <i class="fa-solid fa-house-circle-xmark text-5xl text-gray-200 mb-4 block"></i>
         <p class="text-[13px] text-[#626976] font-medium">कुनै घरधुरी फेला परेन</p>
         <p class="text-[11px] text-[#9aa0ac] mt-1">फिल्टर परिवर्तन गर्नुस् वा नयाँ घरधुरी थप्नुस्</p>
-        <a
+        <a v-if="$page.props.auth?.perms?.includes('households.create')"
           href="/households/create"
           class="mt-4 inline-flex items-center gap-2 h-9 px-4 bg-[#206bc4] text-white rounded text-[13px] font-medium hover:bg-[#1a5ba8] transition"
         >

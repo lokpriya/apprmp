@@ -21,7 +21,7 @@
           जम्मा <span class="font-semibold text-[#626976]">{{ institutions.meta?.total ?? 0 }}</span> संस्थाहरू
         </p>
       </div>
-      <a v-if="!surveyFrozen" href="/institutions/create"
+      <a v-if="!surveyFrozen && $page.props.auth?.perms?.includes('institutions.create')" href="/institutions/create"
         class="inline-flex items-center gap-1.5 h-9 px-4 bg-[#206bc4] hover:bg-[#1a5ba8] text-white rounded text-[13px] font-medium transition">
         <i class="fa-solid fa-plus text-[11px]"></i> नयाँ संस्था
       </a>
@@ -206,7 +206,7 @@
           <i class="fa-solid fa-building-circle-xmark text-5xl text-gray-200 mb-4 block"></i>
           <p class="text-gray-500 font-medium">कुनै संस्था फेला परेन</p>
           <p class="text-xs text-gray-400 mt-1">फिल्टर परिवर्तन गर्नुस् वा नयाँ संस्था थप्नुस्</p>
-          <a
+          <a v-if="$page.props.auth?.perms?.includes('institutions.create')"
             href="/institutions/create"
             class="mt-4 inline-flex items-center gap-2 bg-teal-600 text-white rounded-md px-4 py-2 text-sm font-medium hover:bg-teal-700 transition-colors"
           >

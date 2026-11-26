@@ -5,9 +5,9 @@
     <div class="flex items-center justify-between">
       <div>
         <h1 class="text-[15px] font-semibold text-[#1d273b]">भूमिका अनुमति व्यवस्थापन</h1>
-        <p class="text-[11px] text-[#9aa0ac] mt-0.5">Role Permissions — configure what each role can access</p>
+        <p class="text-[11px] text-[#9aa0ac] mt-0.5">Role Permissions — every switch here is enforced; greyed-out ones are beyond what the role's pages allow</p>
       </div>
-      <button
+      <button v-if="!isSuper"
         @click="save"
         :disabled="!isDirty || saving"
         class="inline-flex items-center gap-2 h-9 px-4 bg-[#206bc4] hover:bg-[#1a5ba8] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[13px] font-medium rounded transition-colors">
@@ -54,11 +54,12 @@
             <div>
               <p class="text-[14px] font-semibold text-[#1d273b]">{{ currentRoleLabel }}</p>
               <p class="text-[11px] text-[#9aa0ac]">
-                {{ grantedCount }} / {{ totalPermCount }} अनुमति दिइएको
+                <template v-if="isSuper">सधैं सबै अनुमति — परिवर्तन गर्न मिल्दैन</template>
+                <template v-else>{{ grantedCount }} / {{ totalPermCount }} अनुमति दिइएको</template>
               </p>
             </div>
           </div>
-          <div class="flex items-center gap-2">
+          <div v-if="!isSuper" class="flex items-center gap-2">
             <button @click="grantAll"
               class="h-8 px-3 text-[12px] font-medium text-[#206bc4] border border-[#206bc4]/30 rounded hover:bg-[#206bc4]/8 transition-colors">
               सबै दिनुहोस्
@@ -82,10 +83,10 @@
             </span>
             <div class="flex items-center gap-3">
               <span class="text-[11px] text-[#9aa0ac]">
-                {{ groupGrantedCount(group) }} / {{ Object.keys(group.perms).length }}
+                {{ groupGrantedCount(group) }} / {{ groupAvailable(group).length }}
               </span>
               <!-- Group toggle checkbox -->
-              <button @click="toggleGroup(group)"
+              <button v-if="!isSuper && groupAvailable(group).length" @click="toggleGroup(group)"
                 :class="[
                   'w-5 h-5 rounded border-2 flex items-center justify-center transition-colors shrink-0',
                   isGroupAll(group)
@@ -104,15 +105,17 @@
           <div class="divide-y divide-[#e6e7e9]">
             <div
               v-for="(meta, perm) in group.perms" :key="perm"
-              class="flex items-center justify-between px-4 py-2.5 hover:bg-[#f4f6fb]/60 transition-colors">
+              :class="['flex items-center justify-between px-4 py-2.5 transition-colors', available(perm) ? 'hover:bg-[#f4f6fb]/60' : 'opacity-50']">
               <div>
                 <p class="text-[13px] font-medium text-[#1d273b]">{{ meta.label }}</p>
                 <p class="text-[11px] text-[#9aa0ac] font-mono">{{ perm }}</p>
+                <p v-if="!available(perm)" class="text-[11px] text-[#9aa0ac]">यो भूमिकाका पेजहरूमा यो काम छैन — दिन मिल्दैन</p>
               </div>
               <!-- Toggle switch -->
-              <button @click="togglePerm(perm)"
+              <button @click="togglePerm(perm)" :disabled="isSuper || !available(perm)"
+                :title="!available(perm) ? 'यो भूमिकाका लागि उपलब्ध छैन' : ''"
                 :class="[
-                  'relative inline-flex h-5 w-9 items-center rounded-full transition-colors shrink-0',
+                  'relative inline-flex h-5 w-9 items-center rounded-full transition-colors shrink-0 disabled:cursor-not-allowed',
                   hasPerm(perm) ? 'bg-[#206bc4]' : 'bg-gray-200',
                 ]">
                 <span :class="[
@@ -137,10 +140,11 @@ const props = defineProps({
   roles:     { type: Array, required: true },
   groups:    { type: Array, required: true },
   rolePerms: { type: Object, required: true },
+  ceilings:  { type: Object, default: () => ({}) },
 })
 
 // ── State ──────────────────────────────────────────────────────────
-const activeRole = ref(props.roles[0]?.name ?? null)
+const activeRole = ref(props.roles.find(r => r.name !== 'super_admin')?.name ?? props.roles[0]?.name ?? null)
 const saving     = ref(false)
 
 // Local editable copy: { roleName: Set<perm> }
@@ -161,16 +165,21 @@ const currentRoleIcon = computed(() =>
   props.roles.find(r => r.name === activeRole.value)?.icon ?? 'fa-solid fa-user'
 )
 
-const totalPermCount = computed(() =>
-  props.groups.reduce((a, g) => a + Object.keys(g.perms).length, 0)
-)
+const isSuper = computed(() => activeRole.value === 'super_admin')
+
+// Permissions the active role's pages can use at all
+const ceiling = computed(() => new Set(props.ceilings[activeRole.value] ?? []))
+const available = (perm) => ceiling.value.has(perm)
+const groupAvailable = (group) => Object.keys(group.perms).filter(available)
+
+const totalPermCount = computed(() => ceiling.value.size)
 
 const grantedCount = computed(() =>
   activeRole.value ? (localPerms[activeRole.value]?.size ?? 0) : 0
 )
 
 const isDirty = computed(() =>
-  props.roles.some(r => isDirtyRole(r.name))
+  props.roles.some(r => r.name !== 'super_admin' && isDirtyRole(r.name))
 )
 
 // ── Methods ────────────────────────────────────────────────────────
@@ -185,29 +194,29 @@ function isDirtyRole(name) {
 }
 
 function hasPerm(perm) {
+  if (isSuper.value) return true
   return localPerms[activeRole.value]?.has(perm) ?? false
 }
 
 function togglePerm(perm) {
   const set = localPerms[activeRole.value]
-  if (!set) return
+  if (!set || isSuper.value || !available(perm)) return
   set.has(perm) ? set.delete(perm) : set.add(perm)
   // Trigger reactivity
   localPerms[activeRole.value] = new Set(set)
 }
 
 function groupGrantedCount(group) {
-  const set = localPerms[activeRole.value]
-  if (!set) return 0
-  return Object.keys(group.perms).filter(p => set.has(p)).length
+  return groupAvailable(group).filter(p => hasPerm(p)).length
 }
 
 function isGroupAll(group) {
-  return Object.keys(group.perms).every(p => hasPerm(p))
+  const keys = groupAvailable(group)
+  return keys.length > 0 && keys.every(p => hasPerm(p))
 }
 
 function isGroupPartial(group) {
-  const keys = Object.keys(group.perms)
+  const keys = groupAvailable(group)
   const count = keys.filter(p => hasPerm(p)).length
   return count > 0 && count < keys.length
 }
@@ -216,14 +225,12 @@ function toggleGroup(group) {
   const allChecked = isGroupAll(group)
   const set = localPerms[activeRole.value]
   if (!set) return
-  Object.keys(group.perms).forEach(p => allChecked ? set.delete(p) : set.add(p))
+  groupAvailable(group).forEach(p => allChecked ? set.delete(p) : set.add(p))
   localPerms[activeRole.value] = new Set(set)
 }
 
 function grantAll() {
-  const all = new Set()
-  props.groups.forEach(g => Object.keys(g.perms).forEach(p => all.add(p)))
-  localPerms[activeRole.value] = all
+  localPerms[activeRole.value] = new Set(ceiling.value)
 }
 
 function revokeAll() {
@@ -231,7 +238,7 @@ function revokeAll() {
 }
 
 function save() {
-  if (!activeRole.value || saving.value) return
+  if (!activeRole.value || saving.value || isSuper.value) return
   saving.value = true
   router.patch('/admin/role-permissions', {
     role:        activeRole.value,

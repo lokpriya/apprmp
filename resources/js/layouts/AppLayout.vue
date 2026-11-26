@@ -61,32 +61,23 @@
             </p>
             <div class="h-px bg-white/10 mb-2"></div>
           </div>
-          <NavGroup
+          <NavGroup v-if="can('households.view', 'households.create')"
             icon="fa-solid fa-house"
             label="घरधुरी विवरण"
             :collapsed="collapsed"
-            :children="[
-              { href: '/households',        icon: 'fa-solid fa-list',              label: 'घरधुरी सूची' },
-              { href: '/households/create', icon: 'fa-solid fa-house-circle-plus', label: 'नयाँ घरधुरी' },
-            ]"
+            :children="recordLinks('households', 'fa-solid fa-house-circle-plus', ['घरधुरी सूची', 'नयाँ घरधुरी'])"
           />
-          <NavGroup
+          <NavGroup v-if="can('institutions.view', 'institutions.create')"
             icon="fa-solid fa-building"
             label="संस्थागत विवरण"
             :collapsed="collapsed"
-            :children="[
-              { href: '/institutions',        icon: 'fa-solid fa-list',                     label: 'संस्था सूची' },
-              { href: '/institutions/create', icon: 'fa-solid fa-building-circle-check',    label: 'नयाँ संस्था' },
-            ]"
+            :children="recordLinks('institutions', 'fa-solid fa-building-circle-check', ['संस्था सूची', 'नयाँ संस्था'])"
           />
-          <NavGroup
+          <NavGroup v-if="can('businesses.view', 'businesses.create')"
             icon="fa-solid fa-store"
             label="व्यवसाय विवरण"
             :collapsed="collapsed"
-            :children="[
-              { href: '/businesses',        icon: 'fa-solid fa-list',        label: 'व्यवसाय सूची' },
-              { href: '/businesses/create', icon: 'fa-solid fa-store-arrow-up', label: 'नयाँ व्यवसाय' },
-            ]"
+            :children="recordLinks('businesses', 'fa-solid fa-store-arrow-up', ['व्यवसाय सूची', 'नयाँ व्यवसाय'])"
           />
         </template>
 
@@ -105,9 +96,9 @@
             </p>
             <div class="h-px bg-white/10 mb-2"></div>
           </div>
-          <NavItem href="/review" icon="fa-solid fa-magnifying-glass-chart" label="समीक्षा अवस्था" :collapsed="collapsed"
+          <NavItem v-if="can('review.view')" href="/review" icon="fa-solid fa-magnifying-glass-chart" label="समीक्षा अवस्था" :collapsed="collapsed"
                    :badge="pendingReviewsCount || null" badge-color="bg-rose-500" />
-          <template v-if="['ward_admin','municipal_admin','super_admin'].includes(userRole)">
+          <template v-if="['ward_admin','municipal_admin','super_admin'].includes(userRole) && can('households.publish', 'institutions.publish', 'businesses.publish')">
             <NavItem href="/admin/publish-queue" icon="fa-solid fa-paper-plane" label="प्रकाशन अवस्था" :collapsed="collapsed" />
           </template>
         </template>
@@ -120,18 +111,18 @@
             </p>
             <div class="h-px bg-white/10 mb-2"></div>
           </div>
-          <NavItem href="/admin/progress"                 icon="fa-solid fa-chart-line"                    label="प्रगति ड्यासबोर्ड" :collapsed="collapsed" />
-          <NavItem href="/admin/data-export"              icon="fa-solid fa-file-excel"                    label="तथ्याङ्क निर्यात"   :collapsed="collapsed" />
+          <NavItem v-if="can('reports.view')"   href="/admin/progress"     icon="fa-solid fa-chart-line"        label="प्रगति ड्यासबोर्ड" :collapsed="collapsed" />
+          <NavItem v-if="can('reports.export')" href="/admin/data-export"  icon="fa-solid fa-file-excel"        label="तथ्याङ्क निर्यात"   :collapsed="collapsed" />
           <NavItem href="/admin/audit-logs"               icon="fa-solid fa-clock-rotate-left"             label="अडिट लग"           :collapsed="collapsed" />
-          <NavItem v-if="['ward_admin','municipal_admin','super_admin'].includes(userRole)"
+          <NavItem v-if="can('feedback.view')"
                    href="/admin/feedback" icon="fa-solid fa-lightbulb" label="नागरिक सुझाव"
                    :collapsed="collapsed" :badge="feedbackNewCount || null" badge-color="bg-amber-500" />
-          <NavItem href="/admin/users"                    icon="fa-solid fa-users"                         label="प्रयोगकर्ता"       :collapsed="collapsed" />
-          <NavItem href="/admin/ward-assignments"         icon="fa-solid fa-map-pin"                       label="वडा तोकाई"         :collapsed="collapsed" />
-          <NavItem href="/admin/google-sync"              icon="fa-brands fa-google"                       label="Google Sync"       :collapsed="collapsed" />
-          <NavItem href="/admin/bulk-import"             icon="fa-solid fa-file-import"                  label="बल्क आयात घर"      :collapsed="collapsed" :external="true" />
-          <NavItem href="/admin/institution-bulk-import" icon="fa-solid fa-building-circle-arrow-right"  label="बल्क आयात संस्था"  :collapsed="collapsed" :external="true" />
-          <NavItem href="/admin/business-bulk-import"    icon="fa-solid fa-store-slash"                   label="बल्क आयात व्यवसाय" :collapsed="collapsed" :external="true" />
+          <NavItem v-if="can('users.view')"        href="/admin/users"            icon="fa-solid fa-users"   label="प्रयोगकर्ता" :collapsed="collapsed" />
+          <NavItem v-if="can('users.view')"        href="/admin/ward-assignments" icon="fa-solid fa-map-pin" label="वडा तोकाई"   :collapsed="collapsed" />
+          <NavItem v-if="can('google_sync.view')"  href="/admin/google-sync"      icon="fa-brands fa-google" label="Google Sync" :collapsed="collapsed" />
+          <NavItem v-if="can('import.households')"   href="/admin/bulk-import"             icon="fa-solid fa-file-import"                 label="बल्क आयात घर"      :collapsed="collapsed" :external="true" />
+          <NavItem v-if="can('import.institutions')" href="/admin/institution-bulk-import" icon="fa-solid fa-building-circle-arrow-right" label="बल्क आयात संस्था"  :collapsed="collapsed" :external="true" />
+          <NavItem v-if="can('import.businesses')"   href="/admin/business-bulk-import"    icon="fa-solid fa-store-slash"                  label="बल्क आयात व्यवसाय" :collapsed="collapsed" :external="true" />
         </template>
 
         <!-- ── Public Portal ── -->
@@ -248,7 +239,7 @@
 
         <!-- Notification bell (admin + ward_admin — edit requests from ward reviewers) -->
         <div
-          v-if="['ward_admin','municipal_admin','super_admin'].includes(userRole)"
+          v-if="['ward_admin','municipal_admin','super_admin'].includes(userRole) && can('edit_requests.view')"
           class="relative shrink-0"
         >
           <a
@@ -373,7 +364,7 @@
               <p class="px-4 py-2 text-[10px] font-semibold text-[#9aa0ac] uppercase tracking-wider border-b border-[#e6e7e9]">
                 प्रशासन
               </p>
-              <a href="/admin/edit-requests"
+              <a v-if="can('edit_requests.view')" href="/admin/edit-requests"
                 class="flex items-center gap-3 px-4 py-2.5 text-[13px] text-[#626976] hover:bg-gray-50 transition-colors">
                 <i class="fa-solid fa-bell w-4 text-[#9aa0ac] text-center text-xs"></i>
                 सम्पादन अनुरोध
@@ -382,12 +373,12 @@
                   {{ editRequestsCount }}
                 </span>
               </a>
-              <a href="/admin/progress"
+              <a v-if="can('reports.view')" href="/admin/progress"
                 class="flex items-center gap-3 px-4 py-2.5 text-[13px] text-[#626976] hover:bg-gray-50 transition-colors">
                 <i class="fa-solid fa-chart-line w-4 text-[#9aa0ac] text-center text-xs"></i>
                 प्रगति ड्यासबोर्ड
               </a>
-              <a href="/admin/data-export"
+              <a v-if="can('reports.export')" href="/admin/data-export"
                 class="flex items-center gap-3 px-4 py-2.5 text-[13px] text-[#626976] hover:bg-gray-50 transition-colors">
                 <i class="fa-solid fa-file-excel w-4 text-[#9aa0ac] text-center text-xs"></i>
                 तथ्याङ्क निर्यात
@@ -397,19 +388,19 @@
                 <i class="fa-solid fa-clock-rotate-left w-4 text-[#9aa0ac] text-center text-xs"></i>
                 अडिट लग
               </a>
-              <a v-if="['ward_admin','municipal_admin','super_admin'].includes(userRole)"
+              <a v-if="can('feedback.view')"
                 href="/admin/feedback"
                 class="flex items-center gap-3 px-4 py-2.5 text-[13px] text-[#626976] hover:bg-gray-50 transition-colors">
                 <i class="fa-solid fa-lightbulb w-4 text-[#9aa0ac] text-center text-xs"></i>
                 नागरिक सुझाव
                 <span v-if="feedbackNewCount" class="ml-auto inline-flex items-center justify-center h-4 min-w-[1rem] px-1 rounded-full bg-amber-500 text-white text-[10px] font-semibold">{{ feedbackNewCount }}</span>
               </a>
-              <a href="/admin/users"
+              <a v-if="can('users.view')" href="/admin/users"
                 class="flex items-center gap-3 px-4 py-2.5 text-[13px] text-[#626976] hover:bg-gray-50 transition-colors">
                 <i class="fa-solid fa-users w-4 text-[#9aa0ac] text-center text-xs"></i>
                 प्रयोगकर्ता
               </a>
-              <a href="/admin/ward-assignments"
+              <a v-if="can('users.view')" href="/admin/ward-assignments"
                 class="flex items-center gap-3 px-4 py-2.5 text-[13px] text-[#626976] hover:bg-gray-50 transition-colors">
                 <i class="fa-solid fa-map-pin w-4 text-[#9aa0ac] text-center text-xs"></i>
                 वडा तोकाई
@@ -429,7 +420,7 @@
                 <i class="fa-solid fa-cloud-arrow-up w-4 text-[#9aa0ac] text-center text-xs"></i>
                 प्रणाली अद्यावधिक
               </a>
-              <a href="/admin/settings"
+              <a v-if="can(...SETTINGS_PERMS)" href="/admin/settings"
                 class="flex items-center gap-3 px-4 py-2.5 text-[13px] text-[#626976] hover:bg-gray-50 transition-colors">
                 <i class="fa-solid fa-gear w-4 text-[#9aa0ac] text-center text-xs"></i>
                 सेटिङ्ग
@@ -620,17 +611,17 @@
             <!-- Data entry -->
             <template v-if="['enumerator','ward_admin','municipal_admin','super_admin'].includes(userRole)">
               <p class="text-[10px] font-semibold text-white/30 uppercase tracking-widest px-3 py-1">Data Entry</p>
-              <a href="/households" @click="mobileNavOpen = false"
+              <a v-if="can('households.view')" href="/households" @click="mobileNavOpen = false"
                 :class="['flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-medium transition no-underline',
                   page.url.startsWith('/households') ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/8 hover:text-white']">
                 <i class="fa-solid fa-house w-4 text-center"></i> घरधुरी विवरण
               </a>
-              <a href="/institutions" @click="mobileNavOpen = false"
+              <a v-if="can('institutions.view')" href="/institutions" @click="mobileNavOpen = false"
                 :class="['flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-medium transition no-underline',
                   page.url.startsWith('/institutions') ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/8 hover:text-white']">
                 <i class="fa-solid fa-building w-4 text-center"></i> संस्थागत विवरण
               </a>
-              <a href="/businesses" @click="mobileNavOpen = false"
+              <a v-if="can('businesses.view')" href="/businesses" @click="mobileNavOpen = false"
                 :class="['flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-medium transition no-underline',
                   page.url.startsWith('/businesses') ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/8 hover:text-white']">
                 <i class="fa-solid fa-store w-4 text-center"></i> व्यवसाय विवरण
@@ -653,13 +644,13 @@
             <!-- Review -->
             <template v-if="['ward_reviewer','ward_admin','municipal_admin','super_admin'].includes(userRole)">
               <p class="text-[10px] font-semibold text-white/30 uppercase tracking-widest px-3 py-1">Review</p>
-              <a href="/review" @click="mobileNavOpen = false"
+              <a v-if="can('review.view')" href="/review" @click="mobileNavOpen = false"
                 :class="['flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-medium transition no-underline',
                   page.url.startsWith('/review') ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/8 hover:text-white']">
                 <i class="fa-solid fa-magnifying-glass-chart w-4 text-center"></i> समीक्षा अवस्था
                 <span v-if="pendingReviewsCount" class="ml-auto inline-flex items-center justify-center h-4 min-w-[1rem] px-1 rounded-full bg-rose-500 text-white text-[10px] font-semibold">{{ pendingReviewsCount }}</span>
               </a>
-              <a v-if="['ward_admin','municipal_admin','super_admin'].includes(userRole)" href="/admin/publish-queue" @click="mobileNavOpen = false"
+              <a v-if="['ward_admin','municipal_admin','super_admin'].includes(userRole) && can('households.publish', 'institutions.publish', 'businesses.publish')" href="/admin/publish-queue" @click="mobileNavOpen = false"
                 :class="['flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-medium transition no-underline',
                   page.url.startsWith('/admin/publish-queue') ? 'bg-white/12 text-white' : 'text-white/65 hover:bg-white/8 hover:text-white']">
                 <i class="fa-solid fa-paper-plane w-4 text-center"></i> प्रकाशन अवस्था
@@ -670,11 +661,11 @@
             <!-- Admin links -->
             <template v-if="['municipal_admin','super_admin'].includes(userRole)">
               <p class="text-[10px] font-semibold text-white/30 uppercase tracking-widest px-3 py-1">Administration</p>
-              <a href="/admin/settings" @click="mobileNavOpen = false"
+              <a v-if="can(...SETTINGS_PERMS)" href="/admin/settings" @click="mobileNavOpen = false"
                 class="flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-medium transition no-underline text-white/65 hover:bg-white/8 hover:text-white">
                 <i class="fa-solid fa-gear w-4 text-center"></i> सेटिङ्ग
               </a>
-              <a href="/admin/users" @click="mobileNavOpen = false"
+              <a v-if="can('users.view')" href="/admin/users" @click="mobileNavOpen = false"
                 class="flex items-center gap-3 px-3 py-2.5 rounded text-[13px] font-medium transition no-underline text-white/65 hover:bg-white/8 hover:text-white">
                 <i class="fa-solid fa-users w-4 text-center"></i> प्रयोगकर्ता
               </a>
@@ -1121,6 +1112,16 @@ function stopImpersonating() {
 
 // ── Role ───────────────────────────────────────────────────────────
 const userRole       = computed(() => page.props.auth?.user?.role ?? '')
+
+// ── भूमिका अनुमति — hide what the role was not granted (routes check too) ──
+const perms = computed(() => new Set(page.props.auth?.perms ?? []))
+const can   = (...anyOf) => anyOf.some(p => perms.value.has(p))
+const SETTINGS_PERMS = ['settings.general', 'settings.wards', 'settings.representatives', 'settings.employees',
+  'settings.gallery', 'settings.downloads', 'settings.content', 'settings.maintenance', 'settings.lock_unlock']
+const recordLinks = (entity, create, labels) => [
+  ...(can(`${entity}.view`)   ? [{ href: `/${entity}`,        icon: 'fa-solid fa-list', label: labels[0] }] : []),
+  ...(can(`${entity}.create`) ? [{ href: `/${entity}/create`, icon: create,             label: labels[1] }] : []),
+]
 const showUserManual = computed(() => page.props.showUserManual ?? true)
 const gamification   = computed(() => page.props.myGamification ?? null)
 

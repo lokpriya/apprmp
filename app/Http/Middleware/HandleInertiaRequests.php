@@ -34,6 +34,14 @@ class HandleInertiaRequests extends Middleware
                 'lg' => ($request->user()->local_government_id
                     ? LocalGovernment::getCached($request->user()->local_government_id)?->only('id', 'name_np', 'name_en', 'photo_dir')
                     : null),
+                // What भूमिका अनुमति grants this user — the menus hide the rest.
+                // Display only: every route checks for itself.
+                'perms' => $request->user()->isSuperAdmin()
+                    ? \App\Support\RolePermissions::allPermissions()
+                    : \App\Support\RolePermissions::effective(
+                        $request->user()->role,
+                        $request->user()->localGovernment?->role_permissions,
+                    ),
             ] : null,
 
             // Cached for 30 s — cheap for a toggle that rarely changes mid-session

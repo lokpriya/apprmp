@@ -191,7 +191,9 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
         $role = auth()->user()->role;
         return match($role) {
             'enumerator'      => redirect()->route('households.index'),
-            'ward_reviewer'   => redirect()->route('review.index'),
+            'ward_reviewer'   => auth()->user()->hasPermission('review.view')
+                ? redirect()->route('review.index')
+                : redirect()->route('households.index'),
             'ward_admin'      => redirect()->route('households.index'),
             // A coordinator has nothing else to land on; with the module off
             // they are told so rather than shown a bare 404.
@@ -213,28 +215,44 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
     // ward_reviewer included so they can access show/index pages for records they review.
     // Controller-level policies enforce write restrictions per role.
     Route::middleware(['role:enumerator,ward_reviewer,ward_admin,municipal_admin,super_admin', 'ward.scope', 'survey.period'])->group(function () {
-        Route::get('households/{household}/preview', [HouseholdController::class, 'preview'])->name('households.preview');
-        Route::get('households/{household}/members/{member}', [HouseholdController::class, 'showMember'])->name('households.members.show');
-        Route::post('households/bulk-submit',  [HouseholdController::class, 'bulkSubmit']) ->name('households.bulk-submit');
-        Route::post('households/bulk-approve', [HouseholdController::class, 'bulkApprove'])->name('households.bulk-approve');
-        Route::post('households/bulk-reject',  [HouseholdController::class, 'bulkReject']) ->name('households.bulk-reject');
-        Route::resource('households', HouseholdController::class);
-        Route::post('households/{household}/submit', [HouseholdController::class, 'submit'])->name('households.submit');
-        Route::post('institutions/bulk-submit',  [InstitutionController::class, 'bulkSubmit']) ->name('institutions.bulk-submit');
-        Route::post('institutions/bulk-approve', [InstitutionController::class, 'bulkApprove'])->name('institutions.bulk-approve');
-        Route::post('institutions/bulk-reject',  [InstitutionController::class, 'bulkReject']) ->name('institutions.bulk-reject');
-        Route::resource('institutions', InstitutionController::class);
-        Route::post('institutions/{institution}/submit', [InstitutionController::class, 'submit'])->name('institutions.submit');
+        // Each action needs its भूमिका अनुमति checkbox (perm:), on top of the policies.
+        Route::get('households/{household}/preview', [HouseholdController::class, 'preview'])->name('households.preview')->middleware('perm:households.view');
+        Route::get('households/{household}/members/{member}', [HouseholdController::class, 'showMember'])->name('households.members.show')->middleware('perm:households.view');
+        Route::post('households/bulk-submit',  [HouseholdController::class, 'bulkSubmit']) ->name('households.bulk-submit') ->middleware('perm:households.submit');
+        Route::post('households/bulk-approve', [HouseholdController::class, 'bulkApprove'])->name('households.bulk-approve')->middleware('perm:households.approve');
+        Route::post('households/bulk-reject',  [HouseholdController::class, 'bulkReject']) ->name('households.bulk-reject') ->middleware('perm:households.reject');
+        Route::resource('households', HouseholdController::class)
+            ->middlewareFor(['index', 'show'], 'perm:households.view')
+            ->middlewareFor(['create', 'store'], 'perm:households.create')
+            ->middlewareFor(['edit', 'update'], 'perm:households.edit')
+            ->middlewareFor('destroy', 'perm:households.delete');
+        Route::post('households/{household}/submit', [HouseholdController::class, 'submit'])->name('households.submit')->middleware('perm:households.submit');
+        Route::post('institutions/bulk-submit',  [InstitutionController::class, 'bulkSubmit']) ->name('institutions.bulk-submit') ->middleware('perm:institutions.submit');
+        Route::post('institutions/bulk-approve', [InstitutionController::class, 'bulkApprove'])->name('institutions.bulk-approve')->middleware('perm:institutions.approve');
+        Route::post('institutions/bulk-reject',  [InstitutionController::class, 'bulkReject']) ->name('institutions.bulk-reject') ->middleware('perm:institutions.reject');
+        Route::resource('institutions', InstitutionController::class)
+            ->middlewareFor(['index', 'show'], 'perm:institutions.view')
+            ->middlewareFor(['create', 'store'], 'perm:institutions.create')
+            ->middlewareFor(['edit', 'update'], 'perm:institutions.edit')
+            ->middlewareFor('destroy', 'perm:institutions.delete');
+        Route::post('institutions/{institution}/submit', [InstitutionController::class, 'submit'])->name('institutions.submit')->middleware('perm:institutions.submit');
 
         // ── Business ──────────────────────────────────────────────────────
-        Route::post('businesses/bulk-submit',    [BusinessController::class, 'bulkSubmit'])   ->name('businesses.bulk-submit');
-        Route::post('businesses/bulk-approve',   [BusinessController::class, 'bulkApprove'])  ->name('businesses.bulk-approve');
-        Route::post('businesses/bulk-reject',    [BusinessController::class, 'bulkReject'])   ->name('businesses.bulk-reject');
-        Route::resource('businesses', BusinessController::class);
-        Route::post('businesses/{business}/submit', [BusinessController::class, 'submit'])->name('businesses.submit');
-        Route::get('api/businesses/households',         [BusinessController::class, 'householdsForWard'])    ->name('businesses.api.households');
-        Route::get('api/businesses/members',            [BusinessController::class, 'membersForHousehold']) ->name('businesses.api.members');
-        Route::get('api/businesses/ward-settlements',   [BusinessController::class, 'settlementsForWard'])  ->name('businesses.api.ward-settlements');
+        Route::post('businesses/bulk-submit',    [BusinessController::class, 'bulkSubmit'])   ->name('businesses.bulk-submit') ->middleware('perm:businesses.submit');
+        Route::post('businesses/bulk-approve',   [BusinessController::class, 'bulkApprove'])  ->name('businesses.bulk-approve')->middleware('perm:businesses.approve');
+        Route::post('businesses/bulk-reject',    [BusinessController::class, 'bulkReject'])   ->name('businesses.bulk-reject') ->middleware('perm:businesses.reject');
+        Route::resource('businesses', BusinessController::class)
+            ->middlewareFor(['index', 'show'], 'perm:businesses.view')
+            ->middlewareFor(['create', 'store'], 'perm:businesses.create')
+            ->middlewareFor(['edit', 'update'], 'perm:businesses.edit')
+            ->middlewareFor('destroy', 'perm:businesses.delete');
+        Route::post('businesses/{business}/submit', [BusinessController::class, 'submit'])->name('businesses.submit')->middleware('perm:businesses.submit');
+        // Pickers on the business form
+        Route::middleware('perm:businesses.create|businesses.edit')->group(function () {
+            Route::get('api/businesses/households',         [BusinessController::class, 'householdsForWard'])    ->name('businesses.api.households');
+            Route::get('api/businesses/members',            [BusinessController::class, 'membersForHousehold']) ->name('businesses.api.members');
+            Route::get('api/businesses/ward-settlements',   [BusinessController::class, 'settlementsForWard'])  ->name('businesses.api.ward-settlements');
+        });
     });
 
     // ─── Member search (read-only, published households) ───────────────────
@@ -276,9 +294,9 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
 
     // ─── PDF Export ─────────────────────────────────────────────────────────
     Route::middleware(['role:enumerator,ward_reviewer,ward_admin,municipal_admin,super_admin'])->group(function () {
-        Route::get('households/{household}/pdf',   [PdfController::class, 'household'])  ->name('households.pdf');
-        Route::get('institutions/{institution}/pdf',[PdfController::class, 'institution'])->name('institutions.pdf');
-        Route::get('businesses/{business}/pdf',    [PdfController::class, 'business'])   ->name('businesses.pdf');
+        Route::get('households/{household}/pdf',   [PdfController::class, 'household'])  ->name('households.pdf')  ->middleware('perm:households.view');
+        Route::get('institutions/{institution}/pdf',[PdfController::class, 'institution'])->name('institutions.pdf')->middleware('perm:institutions.view');
+        Route::get('businesses/{business}/pdf',    [PdfController::class, 'business'])   ->name('businesses.pdf')  ->middleware('perm:businesses.view');
     });
 
     // ─── 2FA management (authenticated users) ────────────────────────────────
@@ -293,15 +311,15 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
     Route::post('notifications/read-all',   [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 
     // ─── Edit Requests (Ward Reviewer+ can submit) ──────────────────────────
-    Route::middleware(['role:ward_reviewer,ward_admin,municipal_admin,super_admin'])
+    Route::middleware(['role:ward_reviewer,ward_admin,municipal_admin,super_admin', 'perm:edit_requests.request'])
         ->post('edit-requests', [EditRequestController::class, 'store'])
         ->name('edit-requests.store');
 
     // ─── Field Verification ──────────────────────────────────────────────────
     Route::middleware(['role:ward_reviewer,ward_admin,municipal_admin,super_admin'])->group(function () {
-        Route::post('households/{household}/field-verify',   [FieldVerificationController::class, 'saveHousehold'])  ->name('households.field-verify');
-        Route::post('institutions/{institution}/field-verify',[FieldVerificationController::class, 'saveInstitution'])->name('institutions.field-verify');
-        Route::post('businesses/{business}/field-verify',    [FieldVerificationController::class, 'saveBusiness'])   ->name('businesses.field-verify');
+        Route::post('households/{household}/field-verify',   [FieldVerificationController::class, 'saveHousehold'])  ->name('households.field-verify')  ->middleware('perm:households.approve');
+        Route::post('institutions/{institution}/field-verify',[FieldVerificationController::class, 'saveInstitution'])->name('institutions.field-verify')->middleware('perm:institutions.approve');
+        Route::post('businesses/{business}/field-verify',    [FieldVerificationController::class, 'saveBusiness'])   ->name('businesses.field-verify')  ->middleware('perm:businesses.approve');
     });
 
     // ─── Deceased status (ward_reviewer+, bypasses workflow) ────────────────────
@@ -314,23 +332,24 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
     // ─── Ward Reviewer + Ward Admin Routes (review/approve/reject) ─────────
     Route::middleware(['role:ward_reviewer,ward_admin,municipal_admin,super_admin', 'ward.scope'])
         ->prefix('review')->name('review.')->group(function () {
-            Route::get('/', [ReviewController::class, 'index'])->name('index');
-            Route::get('/households', [ReviewController::class, 'households'])->name('households');
-            Route::get('/institutions', [ReviewController::class, 'institutions'])->name('institutions');
-            Route::get('/businesses',  [ReviewController::class, 'businesses'])->name('businesses');
-            Route::patch('/households/{household}/approve', [ReviewController::class, 'approveHousehold'])->name('households.approve');
-            Route::patch('/households/{household}/reject', [ReviewController::class, 'rejectHousehold'])->name('households.reject');
-            Route::patch('/households/{household}/escalate', [ReviewController::class, 'escalateHousehold'])->name('households.escalate');
-            Route::patch('/institutions/{institution}/approve',  [ReviewController::class, 'approveInstitution']) ->name('institutions.approve');
-            Route::patch('/institutions/{institution}/reject',  [ReviewController::class, 'rejectInstitution']) ->name('institutions.reject');
-            Route::patch('/institutions/{institution}/escalate',[ReviewController::class, 'escalateInstitution'])->name('institutions.escalate');
-            Route::post('/institutions/bulk-approve',           [ReviewController::class, 'bulkApproveInstitutions'])->name('institutions.bulk-approve');
-            Route::post('/institutions/bulk-reject',            [ReviewController::class, 'bulkRejectInstitutions']) ->name('institutions.bulk-reject');
-            Route::patch('/businesses/{business}/approve',      [ReviewController::class, 'approveBusiness'])   ->name('businesses.approve');
-            Route::patch('/businesses/{business}/reject',       [ReviewController::class, 'rejectBusiness'])    ->name('businesses.reject');
-            Route::patch('/businesses/{business}/escalate',     [ReviewController::class, 'escalateBusiness'])  ->name('businesses.escalate');
-            Route::post('/businesses/bulk-approve',             [ReviewController::class, 'bulkApproveBusinesses'])->name('businesses.bulk-approve');
-            Route::post('/businesses/bulk-reject',              [ReviewController::class, 'bulkRejectBusinesses']) ->name('businesses.bulk-reject');
+            // Acting from the queue needs both the review checkbox and the record's own one.
+            Route::get('/', [ReviewController::class, 'index'])->name('index')->middleware('perm:review.view');
+            Route::get('/households', [ReviewController::class, 'households'])->name('households')->middleware('perm:review.view');
+            Route::get('/institutions', [ReviewController::class, 'institutions'])->name('institutions')->middleware('perm:review.view');
+            Route::get('/businesses',  [ReviewController::class, 'businesses'])->name('businesses')->middleware('perm:review.view');
+            Route::patch('/households/{household}/approve', [ReviewController::class, 'approveHousehold'])->name('households.approve')->middleware('perm:review.approve,households.approve');
+            Route::patch('/households/{household}/reject', [ReviewController::class, 'rejectHousehold'])->name('households.reject')->middleware('perm:review.reject,households.reject');
+            Route::patch('/households/{household}/escalate', [ReviewController::class, 'escalateHousehold'])->name('households.escalate')->middleware('perm:review.escalate');
+            Route::patch('/institutions/{institution}/approve',  [ReviewController::class, 'approveInstitution']) ->name('institutions.approve') ->middleware('perm:review.approve,institutions.approve');
+            Route::patch('/institutions/{institution}/reject',  [ReviewController::class, 'rejectInstitution']) ->name('institutions.reject')  ->middleware('perm:review.reject,institutions.reject');
+            Route::patch('/institutions/{institution}/escalate',[ReviewController::class, 'escalateInstitution'])->name('institutions.escalate')->middleware('perm:review.escalate');
+            Route::post('/institutions/bulk-approve',           [ReviewController::class, 'bulkApproveInstitutions'])->name('institutions.bulk-approve')->middleware('perm:review.approve,institutions.approve');
+            Route::post('/institutions/bulk-reject',            [ReviewController::class, 'bulkRejectInstitutions']) ->name('institutions.bulk-reject') ->middleware('perm:review.reject,institutions.reject');
+            Route::patch('/businesses/{business}/approve',      [ReviewController::class, 'approveBusiness'])   ->name('businesses.approve') ->middleware('perm:review.approve,businesses.approve');
+            Route::patch('/businesses/{business}/reject',       [ReviewController::class, 'rejectBusiness'])    ->name('businesses.reject')  ->middleware('perm:review.reject,businesses.reject');
+            Route::patch('/businesses/{business}/escalate',     [ReviewController::class, 'escalateBusiness'])  ->name('businesses.escalate')->middleware('perm:review.escalate');
+            Route::post('/businesses/bulk-approve',             [ReviewController::class, 'bulkApproveBusinesses'])->name('businesses.bulk-approve')->middleware('perm:review.approve,businesses.approve');
+            Route::post('/businesses/bulk-reject',              [ReviewController::class, 'bulkRejectBusinesses']) ->name('businesses.bulk-reject') ->middleware('perm:review.reject,businesses.reject');
         });
 
     // ─── Ward Admin + Municipal Admin shared routes ──────────────────────────
@@ -341,7 +360,8 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
             Route::patch('/institutions/{institution}/publish',   [InstitutionController::class,  'publish'])->name('institutions.publish');
             Route::patch('/businesses/{business}/publish',        [BusinessController::class,     'publish'])->name('businesses.publish');
 
-            Route::get('/publish-queue', [PublishQueueController::class, 'index'])->name('publish-queue');
+            Route::get('/publish-queue', [PublishQueueController::class, 'index'])->name('publish-queue')
+                ->middleware('perm:households.publish|institutions.publish|businesses.publish');
             Route::patch('/publish-queue/households/{household}/publish',     [PublishQueueController::class, 'publishHousehold'])   ->name('publish-queue.households.publish');
             Route::patch('/publish-queue/households/{household}/reject',      [PublishQueueController::class, 'rejectHousehold'])    ->name('publish-queue.households.reject');
             Route::patch('/publish-queue/institutions/{institution}/publish', [PublishQueueController::class, 'publishInstitution']) ->name('publish-queue.institutions.publish');
@@ -349,16 +369,16 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
             Route::patch('/publish-queue/businesses/{business}/publish',      [PublishQueueController::class, 'publishBusiness'])    ->name('publish-queue.businesses.publish');
             Route::patch('/publish-queue/businesses/{business}/reject',       [PublishQueueController::class, 'rejectBusiness'])     ->name('publish-queue.businesses.reject');
 
-            Route::post('/publish-queue/households/bulk-publish',     [PublishQueueController::class, 'bulkPublishHouseholds'])   ->name('publish-queue.households.bulk-publish');
-            Route::post('/publish-queue/households/bulk-reject',      [PublishQueueController::class, 'bulkRejectHouseholds'])    ->name('publish-queue.households.bulk-reject');
-            Route::post('/publish-queue/institutions/bulk-publish',   [PublishQueueController::class, 'bulkPublishInstitutions']) ->name('publish-queue.institutions.bulk-publish');
-            Route::post('/publish-queue/institutions/bulk-reject',    [PublishQueueController::class, 'bulkRejectInstitutions'])  ->name('publish-queue.institutions.bulk-reject');
-            Route::post('/publish-queue/businesses/bulk-publish',     [PublishQueueController::class, 'bulkPublishBusinesses'])   ->name('publish-queue.businesses.bulk-publish');
-            Route::post('/publish-queue/businesses/bulk-reject',      [PublishQueueController::class, 'bulkRejectBusinesses'])    ->name('publish-queue.businesses.bulk-reject');
+            Route::post('/publish-queue/households/bulk-publish',     [PublishQueueController::class, 'bulkPublishHouseholds'])   ->name('publish-queue.households.bulk-publish')  ->middleware('perm:households.publish');
+            Route::post('/publish-queue/households/bulk-reject',      [PublishQueueController::class, 'bulkRejectHouseholds'])    ->name('publish-queue.households.bulk-reject')   ->middleware('perm:households.reject');
+            Route::post('/publish-queue/institutions/bulk-publish',   [PublishQueueController::class, 'bulkPublishInstitutions']) ->name('publish-queue.institutions.bulk-publish')->middleware('perm:institutions.publish');
+            Route::post('/publish-queue/institutions/bulk-reject',    [PublishQueueController::class, 'bulkRejectInstitutions'])  ->name('publish-queue.institutions.bulk-reject') ->middleware('perm:institutions.reject');
+            Route::post('/publish-queue/businesses/bulk-publish',     [PublishQueueController::class, 'bulkPublishBusinesses'])   ->name('publish-queue.businesses.bulk-publish')  ->middleware('perm:businesses.publish');
+            Route::post('/publish-queue/businesses/bulk-reject',      [PublishQueueController::class, 'bulkRejectBusinesses'])    ->name('publish-queue.businesses.bulk-reject')   ->middleware('perm:businesses.reject');
 
-            Route::get('/edit-requests',                         [EditRequestController::class, 'index'])  ->name('edit-requests.index');
-            Route::patch('/edit-requests/{editRequest}/approve', [EditRequestController::class, 'approve'])->name('edit-requests.approve');
-            Route::patch('/edit-requests/{editRequest}/reject',  [EditRequestController::class, 'reject']) ->name('edit-requests.reject');
+            Route::get('/edit-requests',                         [EditRequestController::class, 'index'])  ->name('edit-requests.index')  ->middleware('perm:edit_requests.view');
+            Route::patch('/edit-requests/{editRequest}/approve', [EditRequestController::class, 'approve'])->name('edit-requests.approve')->middleware('perm:edit_requests.approve');
+            Route::patch('/edit-requests/{editRequest}/reject',  [EditRequestController::class, 'reject']) ->name('edit-requests.reject') ->middleware('perm:edit_requests.reject');
         });
 
     // ─── Feedback routes — ward_admin+ (hasPermission enforced inside controller) ───
@@ -374,15 +394,19 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
     Route::middleware(['role:municipal_admin,super_admin'])
         ->prefix('admin')->name('admin.')->group(function () {
             Route::get('/', [DashboardController::class, 'index'])->name('dashboard');
-            Route::resource('users', UserController::class);
-            Route::patch('/users/{user}/toggle-active',  [UserController::class, 'toggleActive'])->name('users.toggle-active');
-            Route::patch('/users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password');
-            Route::get('/ward-assignments',              [UserController::class, 'assignments'])  ->name('ward-assignments');
-            Route::get('/progress',                      [ProgressController::class, 'index'])    ->name('progress');
-            Route::get('/data-export',                   [DataExportController::class, 'index'])  ->name('data-export');
-            Route::post('/data-export/download',         [DataExportController::class, 'download'])->name('data-export.download');
+            Route::resource('users', UserController::class)
+                ->middlewareFor(['index', 'show'], 'perm:users.view')
+                ->middlewareFor(['create', 'store'], 'perm:users.create')
+                ->middlewareFor(['edit', 'update'], 'perm:users.edit')
+                ->middlewareFor('destroy', 'perm:users.delete');
+            Route::patch('/users/{user}/toggle-active',  [UserController::class, 'toggleActive'])->name('users.toggle-active') ->middleware('perm:users.toggle_active');
+            Route::patch('/users/{user}/reset-password', [UserController::class, 'resetPassword'])->name('users.reset-password')->middleware('perm:users.reset_password');
+            Route::get('/ward-assignments',              [UserController::class, 'assignments'])  ->name('ward-assignments')    ->middleware('perm:users.view');
+            Route::get('/progress',                      [ProgressController::class, 'index'])    ->name('progress')            ->middleware('perm:reports.view');
+            Route::get('/data-export',                   [DataExportController::class, 'index'])  ->name('data-export')         ->middleware('perm:reports.export');
+            Route::post('/data-export/download',         [DataExportController::class, 'download'])->name('data-export.download')->middleware('perm:reports.export');
             Route::get('/audit-logs',                    [AuditLogController::class, 'index'])     ->name('audit-logs');
-            Route::patch('/users/{user}/assign-wards',  [UserController::class, 'assignWards'])  ->name('users.assign-wards');
+            Route::patch('/users/{user}/assign-wards',  [UserController::class, 'assignWards'])  ->name('users.assign-wards')  ->middleware('perm:users.edit');
             Route::get('/modules',                       [ModulesController::class, 'index'])  ->name('modules');
             Route::patch('/modules/{module}',            [ModulesController::class, 'update']) ->name('modules.update');
             Route::get('/role-permissions',              [RolePermissionsController::class, 'index'])->name('role-permissions');
@@ -415,85 +439,116 @@ Route::middleware(['auth', 'license', '2fa.require'])->group(function () {
             Route::delete('/survey-options/{surveyOption}',      [SurveyOptionsController::class, 'destroy'])         ->name('survey-options.destroy');
 
             // Google Sheets Sync
-            Route::get('/google-sync',          [GoogleSyncController::class, 'index'])  ->name('google-sync');
-            Route::get('/google-sync/manual',   [GoogleSyncController::class, 'manual']) ->name('google-sync.manual');
-            Route::post('/google-sync/preview', [GoogleSyncController::class, 'preview'])->name('google-sync.preview');
-            Route::post('/google-sync/apply',   [GoogleSyncController::class, 'apply'])  ->name('google-sync.apply');
+            Route::get('/google-sync',          [GoogleSyncController::class, 'index'])  ->name('google-sync')        ->middleware('perm:google_sync.view');
+            Route::get('/google-sync/manual',   [GoogleSyncController::class, 'manual']) ->name('google-sync.manual') ->middleware('perm:google_sync.view');
+            Route::post('/google-sync/preview', [GoogleSyncController::class, 'preview'])->name('google-sync.preview')->middleware('perm:google_sync.preview');
+            Route::post('/google-sync/apply',   [GoogleSyncController::class, 'apply'])  ->name('google-sync.apply')  ->middleware('perm:google_sync.apply');
 
             // User Manual
             Route::get('/user-manual', fn () => view('admin.user-manual'))->name('user-manual');
 
             // Bulk Import
+            // The Livewire components behind these check the same permission on every action.
             Route::get('/bulk-import', function () {
                 return view('admin.bulk-import');
-            })->name('bulk-import');
+            })->name('bulk-import')->middleware('perm:import.households');
             Route::get('/institution-bulk-import', function () {
                 return view('admin.institution-bulk-import');
-            })->name('institution-bulk-import');
+            })->name('institution-bulk-import')->middleware('perm:import.institutions');
             Route::get('/business-bulk-import', function () {
                 return view('admin.business-bulk-import');
-            })->name('business-bulk-import');
+            })->name('business-bulk-import')->middleware('perm:import.businesses');
 
             // Maintenance Mode
-            Route::patch('/settings/maintenance',        [SettingsController::class, 'updateMaintenance'])   ->name('settings.maintenance');
-            Route::post('/settings/maintenance/bg',      [SettingsController::class, 'uploadMaintenanceBg']) ->name('settings.maintenance.bg');
-            Route::delete('/settings/maintenance/bg',    [SettingsController::class, 'deleteMaintenanceBg']) ->name('settings.maintenance.bg.delete');
-            Route::get('/maintenance-preview', fn () => view('maintenance', [
-                'lg' => \App\Models\LocalGovernment::getFirstCached(),
-            ]))->name('maintenance.preview');
+            Route::middleware('perm:settings.maintenance')->group(function () {
+                Route::patch('/settings/maintenance',        [SettingsController::class, 'updateMaintenance'])   ->name('settings.maintenance');
+                Route::post('/settings/maintenance/bg',      [SettingsController::class, 'uploadMaintenanceBg']) ->name('settings.maintenance.bg');
+                Route::delete('/settings/maintenance/bg',    [SettingsController::class, 'deleteMaintenanceBg']) ->name('settings.maintenance.bg.delete');
+                Route::get('/maintenance-preview', fn () => view('maintenance', [
+                    'lg' => \App\Models\LocalGovernment::getFirstCached(),
+                ]))->name('maintenance.preview');
+            });
 
-            // Municipal Settings
-            Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index');
-            Route::post('/settings/lock',   [SettingsController::class, 'lock'])  ->name('settings.lock');
+            // Municipal Settings — the page opens with any settings permission and
+            // shows only the tabs granted; each save checks its own (settings.*).
+            Route::get('/settings', [SettingsController::class, 'index'])->name('settings.index')
+                ->middleware('perm:' . implode('|', \App\Support\RolePermissions::SETTINGS_PAGE));
+            Route::post('/settings/lock',   [SettingsController::class, 'lock'])  ->name('settings.lock')->middleware('perm:settings.lock_unlock');
             Route::post('/settings/unlock', [SettingsController::class, 'unlock'])->name('settings.unlock');
-            Route::patch('/settings/general', [SettingsController::class, 'updateGeneral'])->name('settings.general');
-            Route::post('/settings/logo', [SettingsController::class, 'uploadLogo'])->name('settings.logo');
-            Route::patch('/settings/profile', [SettingsController::class, 'updateProfile'])->name('settings.profile');
-            Route::patch('/settings/map',          [SettingsController::class, 'updateMap'])         ->name('settings.map');
-            Route::post('/settings/map-geojson',   [SettingsController::class, 'uploadMapGeojson']) ->name('settings.map-geojson');
-            Route::delete('/settings/map-geojson', [SettingsController::class, 'deleteMapGeojson']) ->name('settings.map-geojson.delete');
-            Route::patch('/settings/photo-dir',  [SettingsController::class, 'updatePhotoDir'])   ->name('settings.photo-dir');
-            Route::patch('/settings/welcome',           [SettingsController::class, 'updateWelcome'])       ->name('settings.welcome');
-            Route::patch('/settings/login-branding',    [SettingsController::class, 'updateLoginBranding'])->name('settings.login-branding');
-            Route::post('/settings/login-landmark',     [SettingsController::class, 'uploadLoginLandmark'])->name('settings.login-landmark');
-            Route::delete('/settings/login-landmark',   [SettingsController::class, 'deleteLoginLandmark'])->name('settings.login-landmark.delete');
-            Route::post('/settings/leader-photo', [SettingsController::class, 'uploadLeaderPhoto'])->name('settings.leader-photo');
-            Route::post('/settings/map-image',    [SettingsController::class, 'uploadMapImage'])   ->name('settings.map-image');
-            Route::delete('/settings/map-image',  [SettingsController::class, 'deleteMapImage'])   ->name('settings.map-image.delete');
-            Route::post('/settings/wards', [SettingsController::class, 'storeWard'])->name('settings.wards.store');
-            Route::delete('/settings/wards/bulk',                [SettingsController::class, 'bulkDestroyWards'])           ->name('settings.wards.bulk-destroy');
-            Route::get('/settings/wards/template',               [SettingsController::class, 'downloadWardsTemplate'])           ->name('settings.wards.template');
-            Route::post('/settings/wards/import',                [SettingsController::class, 'importWards'])                     ->name('settings.wards.import');
-            Route::patch('/settings/wards/{ward}', [SettingsController::class, 'updateWard'])->name('settings.wards.update');
-            Route::delete('/settings/wards/{ward}', [SettingsController::class, 'destroyWard'])->name('settings.wards.destroy');
-            Route::get('/settings/wards-settlements/template',   [SettingsController::class, 'downloadWardSettlementsTemplate'])  ->name('settings.wards-settlements.template');
-            Route::post('/settings/wards-settlements/import',    [SettingsController::class, 'importWardsAndSettlements'])        ->name('settings.wards-settlements.import');
-            Route::delete('/settings/settlements/bulk',          [SettingsController::class, 'bulkDestroySettlements'])       ->name('settings.settlements.bulk-destroy');
-            Route::post('/settings/wards/{ward}/settlements',   [SettingsController::class, 'storeSettlement'])          ->name('settings.settlements.store');
-            Route::patch('/settings/settlements/{settlement}',   [SettingsController::class, 'updateSettlement'])         ->name('settings.settlements.update');
-            Route::delete('/settings/settlements/{settlement}',  [SettingsController::class, 'destroySettlement'])        ->name('settings.settlements.destroy');
-            Route::get('/settings/settlements/template',         [SettingsController::class, 'downloadSettlementsTemplate'])->name('settings.settlements.template');
-            Route::post('/settings/settlements/import',          [SettingsController::class, 'importSettlements'])        ->name('settings.settlements.import');
-            Route::get('/settings/api/local-governments', [SettingsController::class, 'apiLocalGovernments'])->name('settings.api.lgs');
-            Route::post('/settings/representatives',                  [SettingsController::class, 'storeRepresentative'])  ->name('settings.representatives.store');
-            Route::post('/settings/representatives/{representative}', [SettingsController::class, 'updateRepresentative']) ->name('settings.representatives.update');
-            Route::delete('/settings/representatives/{representative}',[SettingsController::class, 'destroyRepresentative'])->name('settings.representatives.destroy');
-            Route::post('/settings/employees',              [SettingsController::class, 'storeEmployee'])  ->name('settings.employees.store');
-            Route::post('/settings/employees/{employee}',   [SettingsController::class, 'updateEmployee']) ->name('settings.employees.update');
-            Route::delete('/settings/employees/{employee}', [SettingsController::class, 'destroyEmployee'])->name('settings.employees.destroy');
-            Route::post('/settings/gallery',                [SettingsController::class, 'storePhoto'])     ->name('settings.gallery.store');
-            Route::post('/settings/gallery/{lgPhoto}',      [SettingsController::class, 'updatePhoto'])    ->name('settings.gallery.update');
-            Route::delete('/settings/gallery/{lgPhoto}',    [SettingsController::class, 'destroyPhoto'])   ->name('settings.gallery.destroy');
-            Route::post('/settings/download-links',                    [SettingsController::class, 'storeDownloadLink'])  ->name('settings.download-links.store');
-            Route::post('/settings/download-links/{downloadLink}',     [SettingsController::class, 'updateDownloadLink']) ->name('settings.download-links.update');
-            Route::delete('/settings/download-links/{downloadLink}',   [SettingsController::class, 'destroyDownloadLink'])->name('settings.download-links.destroy');
-            Route::patch('/settings/survey-period', [SettingsController::class, 'saveSurveyPeriod'])->name('settings.survey-period.save');
-            Route::post('/settings/rounds',              [SurveyRoundController::class, 'store'])  ->name('settings.rounds.store');
-            Route::delete('/settings/rounds/{number}',   [SurveyRoundController::class, 'destroy'])->name('settings.rounds.destroy');
-            Route::get('/settings/export',  [SettingsController::class, 'exportSettings']) ->name('settings.export');
-            Route::post('/settings/import', [SettingsController::class, 'importSettings']) ->name('settings.import');
-            Route::patch('/settings/google-sheets',      [SettingsController::class, 'saveGoogleSheets'])  ->name('settings.google-sheets.save');
-            Route::post('/settings/test-google-sheet',   [SettingsController::class, 'testGoogleSheet'])   ->name('settings.google-sheets.test');
+
+            Route::middleware('perm:settings.general')->group(function () {
+                Route::patch('/settings/general', [SettingsController::class, 'updateGeneral'])->name('settings.general');
+                Route::post('/settings/logo', [SettingsController::class, 'uploadLogo'])->name('settings.logo');
+                Route::patch('/settings/survey-period', [SettingsController::class, 'saveSurveyPeriod'])->name('settings.survey-period.save');
+                Route::post('/settings/rounds',              [SurveyRoundController::class, 'store'])  ->name('settings.rounds.store');
+                Route::delete('/settings/rounds/{number}',   [SurveyRoundController::class, 'destroy'])->name('settings.rounds.destroy');
+                Route::patch('/settings/google-sheets',      [SettingsController::class, 'saveGoogleSheets'])  ->name('settings.google-sheets.save');
+                Route::post('/settings/test-google-sheet',   [SettingsController::class, 'testGoogleSheet'])   ->name('settings.google-sheets.test');
+                // Import checks each chosen section against its own permission.
+                Route::get('/settings/export',  [SettingsController::class, 'exportSettings']) ->name('settings.export');
+                Route::post('/settings/import', [SettingsController::class, 'importSettings']) ->name('settings.import');
+            });
+
+            Route::middleware('perm:settings.content')->group(function () {
+                Route::patch('/settings/profile', [SettingsController::class, 'updateProfile'])->name('settings.profile');
+                Route::patch('/settings/map',          [SettingsController::class, 'updateMap'])         ->name('settings.map');
+                Route::post('/settings/map-geojson',   [SettingsController::class, 'uploadMapGeojson']) ->name('settings.map-geojson');
+                Route::delete('/settings/map-geojson', [SettingsController::class, 'deleteMapGeojson']) ->name('settings.map-geojson.delete');
+                Route::patch('/settings/photo-dir',  [SettingsController::class, 'updatePhotoDir'])   ->name('settings.photo-dir');
+                Route::patch('/settings/welcome',           [SettingsController::class, 'updateWelcome'])       ->name('settings.welcome');
+                Route::patch('/settings/login-branding',    [SettingsController::class, 'updateLoginBranding'])->name('settings.login-branding');
+                Route::post('/settings/login-landmark',     [SettingsController::class, 'uploadLoginLandmark'])->name('settings.login-landmark');
+                Route::delete('/settings/login-landmark',   [SettingsController::class, 'deleteLoginLandmark'])->name('settings.login-landmark.delete');
+                Route::post('/settings/leader-photo', [SettingsController::class, 'uploadLeaderPhoto'])->name('settings.leader-photo');
+                Route::post('/settings/map-image',    [SettingsController::class, 'uploadMapImage'])   ->name('settings.map-image');
+                Route::delete('/settings/map-image',  [SettingsController::class, 'deleteMapImage'])   ->name('settings.map-image.delete');
+            });
+
+            Route::middleware('perm:settings.wards')->group(function () {
+                Route::post('/settings/wards', [SettingsController::class, 'storeWard'])->name('settings.wards.store');
+                Route::delete('/settings/wards/bulk',                [SettingsController::class, 'bulkDestroyWards'])           ->name('settings.wards.bulk-destroy');
+                Route::get('/settings/wards/template',               [SettingsController::class, 'downloadWardsTemplate'])           ->name('settings.wards.template');
+                Route::post('/settings/wards/import',                [SettingsController::class, 'importWards'])                     ->name('settings.wards.import');
+                Route::patch('/settings/wards/{ward}', [SettingsController::class, 'updateWard'])->name('settings.wards.update');
+                Route::delete('/settings/wards/{ward}', [SettingsController::class, 'destroyWard'])->name('settings.wards.destroy');
+                Route::get('/settings/wards-settlements/template',   [SettingsController::class, 'downloadWardSettlementsTemplate'])  ->name('settings.wards-settlements.template');
+                Route::post('/settings/wards-settlements/import',    [SettingsController::class, 'importWardsAndSettlements'])        ->name('settings.wards-settlements.import');
+                Route::delete('/settings/settlements/bulk',          [SettingsController::class, 'bulkDestroySettlements'])       ->name('settings.settlements.bulk-destroy');
+                Route::post('/settings/wards/{ward}/settlements',   [SettingsController::class, 'storeSettlement'])          ->name('settings.settlements.store');
+                Route::patch('/settings/settlements/{settlement}',   [SettingsController::class, 'updateSettlement'])         ->name('settings.settlements.update');
+                Route::delete('/settings/settlements/{settlement}',  [SettingsController::class, 'destroySettlement'])        ->name('settings.settlements.destroy');
+                Route::get('/settings/settlements/template',         [SettingsController::class, 'downloadSettlementsTemplate'])->name('settings.settlements.template');
+                Route::post('/settings/settlements/import',          [SettingsController::class, 'importSettlements'])        ->name('settings.settlements.import');
+            });
+
+            Route::get('/settings/api/local-governments', [SettingsController::class, 'apiLocalGovernments'])->name('settings.api.lgs')
+                ->middleware('perm:' . implode('|', \App\Support\RolePermissions::SETTINGS_PAGE));
+
+            Route::middleware('perm:settings.representatives')->group(function () {
+                Route::post('/settings/representatives',                  [SettingsController::class, 'storeRepresentative'])  ->name('settings.representatives.store');
+                Route::post('/settings/representatives/{representative}', [SettingsController::class, 'updateRepresentative']) ->name('settings.representatives.update');
+                Route::delete('/settings/representatives/{representative}',[SettingsController::class, 'destroyRepresentative'])->name('settings.representatives.destroy');
+            });
+
+            Route::middleware('perm:settings.employees')->group(function () {
+                Route::post('/settings/employees',              [SettingsController::class, 'storeEmployee'])  ->name('settings.employees.store');
+                Route::post('/settings/employees/{employee}',   [SettingsController::class, 'updateEmployee']) ->name('settings.employees.update');
+                Route::delete('/settings/employees/{employee}', [SettingsController::class, 'destroyEmployee'])->name('settings.employees.destroy');
+            });
+
+            Route::middleware('perm:settings.gallery')->group(function () {
+                Route::post('/settings/gallery',                [SettingsController::class, 'storePhoto'])     ->name('settings.gallery.store');
+                Route::post('/settings/gallery/{lgPhoto}',      [SettingsController::class, 'updatePhoto'])    ->name('settings.gallery.update');
+                Route::delete('/settings/gallery/{lgPhoto}',    [SettingsController::class, 'destroyPhoto'])   ->name('settings.gallery.destroy');
+            });
+
+            Route::middleware('perm:settings.downloads')->group(function () {
+                Route::post('/settings/download-links',                    [SettingsController::class, 'storeDownloadLink'])  ->name('settings.download-links.store');
+                Route::post('/settings/download-links/{downloadLink}',     [SettingsController::class, 'updateDownloadLink']) ->name('settings.download-links.update');
+                Route::delete('/settings/download-links/{downloadLink}',   [SettingsController::class, 'destroyDownloadLink'])->name('settings.download-links.destroy');
+            });
+
+            // super admin only, checked in the controller
             Route::patch('/settings/user-manual',        [SettingsController::class, 'updateUserManual'])  ->name('settings.user-manual');
 
             // License

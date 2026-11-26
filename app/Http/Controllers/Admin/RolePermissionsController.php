@@ -23,14 +23,18 @@ class RolePermissionsController extends Controller
         // Saved lists over defaults, so the first visit shows sensible defaults
         // and a permission added since the last save shows as it really applies.
         $rolePerms = [];
+        $ceilings  = [];
         foreach (RolePermissions::roles() as $role) {
             $rolePerms[$role['name']] = RolePermissions::effective($role['name'], $lg->role_permissions);
+            $ceilings[$role['name']]  = RolePermissions::ceiling($role['name']);
         }
 
         return Inertia::render('Admin/RolePermissions', [
             'roles'       => RolePermissions::roles(),
             'groups'      => RolePermissions::groups(),
             'rolePerms'   => $rolePerms,
+            // What each role's pages allow at most; the rest shows disabled.
+            'ceilings'    => $ceilings,
         ]);
     }
 
@@ -38,7 +42,8 @@ class RolePermissionsController extends Controller
     {
         abort_unless(auth()->user()->isSuperAdmin(), 403);
         $request->validate([
-            'role'        => 'required|in:super_admin,municipal_admin,ward_admin,ward_reviewer,enumerator,tole_coordinator',
+            // super_admin always has everything, so it has no list to save.
+            'role'        => 'required|in:municipal_admin,ward_admin,ward_reviewer,enumerator,tole_coordinator',
             'permissions' => 'present|array',
             'permissions.*' => 'string',
         ]);
@@ -49,7 +54,9 @@ class RolePermissionsController extends Controller
         // straight back as an "undecided" default.
         $all = RolePermissions::forSaving($lg->role_permissions ?? RolePermissions::defaults());
 
-        $all[$request->role] = array_values(array_unique($request->permissions));
+        $all[$request->role] = array_values(array_unique(array_intersect(
+            $request->permissions, RolePermissions::ceiling($request->role),
+        )));
 
         $lg->update(['role_permissions' => $all]);
 

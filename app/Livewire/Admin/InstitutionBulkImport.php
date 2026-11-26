@@ -28,9 +28,14 @@ class InstitutionBulkImport extends Component
     public array $recentBatches  = [];
     public int   $recoveredCount = 0;
 
+    /** Runs on every Livewire request, not only the first render — each upload and import is checked. */
+    public function boot(): void
+    {
+        abort_unless(auth()->user()?->isAdmin() && auth()->user()->hasPermission('import.institutions'), 403);
+    }
+
     public function mount(): void
     {
-        abort_unless(auth()->user()?->isAdmin() || auth()->user()?->isSuperAdmin(), 403);
         $this->recoveredCount = BulkImportService::recoverStuckBatches('institution', auth()->id());
         $this->loadRecentBatches();
     }

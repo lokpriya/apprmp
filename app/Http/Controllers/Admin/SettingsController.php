@@ -1460,6 +1460,22 @@ class SettingsController extends Controller
             'sections.*' => 'string|in:general,map_config,maintenance_config,survey_config,welcome_config,profile_content,photo_dir,wards,survey_options,download_links,representatives,employees,google_sheets_config,gallery',
         ]);
 
+        // Importing a section is the same as editing it by hand, so it needs that
+        // tab's permission — otherwise import would undo every unticked box.
+        $sectionPerm = [
+            'general' => 'settings.general', 'survey_config' => 'settings.general', 'google_sheets_config' => 'settings.general',
+            'map_config' => 'settings.content', 'welcome_config' => 'settings.content',
+            'profile_content' => 'settings.content', 'photo_dir' => 'settings.content',
+            'maintenance_config' => 'settings.maintenance', 'wards' => 'settings.wards',
+            'survey_options' => 'settings.survey_options', 'download_links' => 'settings.downloads',
+            'representatives' => 'settings.representatives', 'employees' => 'settings.employees',
+            'gallery' => 'settings.gallery',
+        ];
+        $refused = array_filter($request->input('sections'), fn ($s) => !auth()->user()->hasPermission($sectionPerm[$s]));
+        if ($refused) {
+            return back()->withErrors(['sections' => 'यी खण्ड आयात गर्ने अनुमति छैन: ' . implode(', ', $refused)]);
+        }
+
         $content = file_get_contents($request->file('file')->getRealPath());
         $data    = json_decode($content, true);
 

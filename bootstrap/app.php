@@ -25,6 +25,7 @@ return Application::configure(basePath: dirname(__DIR__))
             'public.access'  => \App\Http\Middleware\CheckPublicAccess::class,
             '2fa.require'    => \App\Http\Middleware\RequireTwoFactor::class,
             'module'         => \App\Http\Middleware\RequireModule::class,
+            'perm'           => \App\Http\Middleware\RequirePermission::class,
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
