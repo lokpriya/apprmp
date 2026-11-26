@@ -47,8 +47,16 @@ class NepalMasterDataSeeder extends Seeder
             return;
         }
 
-        $this->command->info('Cleaning up old Nepal reference data...');
-        $this->cleanOldData();
+        // A database that already serves a municipality must never lose it. The
+        // live LG is one of the NLP-coded rows, and cleanOldData() deletes those
+        // with FK checks off — on a running site that cut the municipality loose
+        // from its wards, users and households (found 2026-11-26, before it ran).
+        if (\App\Models\Ward::query()->exists()) {
+            $this->command->warn('Wards exist — live database. Adding missing reference rows only; nothing is deleted or changed.');
+        } else {
+            $this->command->info('Cleaning up old Nepal reference data...');
+            $this->cleanOldData();
+        }
 
         // ── Read Excel ────────────────────────────────────────────────────────
         // NOTE: Columns A (Province) and B (District) are MERGED CELLS in Excel.
@@ -119,7 +127,9 @@ class NepalMasterDataSeeder extends Seeder
             }
 
             $code = 'NLP' . str_pad($lgSequence, 4, '0', STR_PAD_LEFT);
-            LocalGovernment::updateOrCreate(
+            // firstOrCreate, not updateOrCreate: an existing row may be the live
+            // municipality, and updating it would set is_active=false, ward_count=0.
+            LocalGovernment::firstOrCreate(
                 ['code' => $code],
                 [
                     'district_id' => $currentDistrict->id,

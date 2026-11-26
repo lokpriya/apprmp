@@ -41,7 +41,7 @@ const RELEASE_CHECKS = [
     'resources/js/pages/Public/InstitutionReports/Show.vue' => ['healthDetailMissing'],
     'resources/js/i18n/ne.js'                               => ['healthDetailMissingTitle'],
     // ── 1.8.0  one-file updater (must reach every site via this full ZIP) ────
-    'VERSION'                                               => ['1.10.0'],
+    'VERSION'                                               => ['1.10.1'],
     'config/updates.php'                                    => ["'public_key' => 'lcQX"],
     'app/Services/Updates/UpdateApplier.php'                => ['stepSwap'],
     'app/Http/Controllers/Admin/SystemUpdateController.php' => ['setMaintenance', 'recordFromState'],
@@ -75,6 +75,8 @@ const RELEASE_CHECKS = [
     'app/Support/RolePermissions.php'                       => ['function ceiling', 'SETTINGS_PAGE'],
     'bootstrap/app.php'                                     => ["'perm'"],
     'app/Livewire/Admin/BulkImport.php'                     => ['public function boot', "hasPermission('import.households')"],
+    // ── 1.10.1  seeder can no longer delete the live municipality ───────────
+    'database/seeders/NepalMasterDataSeeder.php'            => ['Wards exist — live database', 'LocalGovernment::firstOrCreate('],
 ];
 
 /** Strings that must appear in the COMPILED bundle, proving npm run build ran. */
@@ -196,6 +198,11 @@ if ($target && isset(SITE_ROOTS[$target])) {
     } else {
         $right = str_contains($data, $expected);
         printf("  %-5s %s -> %s\n", $right ? 'ok' : $fail('NO'), $runFile, $expected);
+        // An upgrade must never seed: NepalMasterDataSeeder used to delete and
+        // recreate the live municipality row (2026-11-26).
+        $seeds = str_contains($data, 'db:seed');
+        printf("  %-5s %s runs no seeders%s\n", $seeds ? $fail('NO') : 'ok', $runFile,
+            $seeds ? '  <-- remove db:seed from deploy/run.php and rebuild' : '');
     }
     printf("  %-5s deploy/run-health.php (site-agnostic, works on every site)\n",
         $read('deploy/run-health.php') !== false ? 'ok' : $fail('NO'));
