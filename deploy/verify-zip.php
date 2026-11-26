@@ -203,6 +203,12 @@ if ($target && isset(SITE_ROOTS[$target])) {
         $seeds = str_contains($data, 'db:seed');
         printf("  %-5s %s runs no seeders%s\n", $seeds ? $fail('NO') : 'ok', $runFile,
             $seeds ? '  <-- remove db:seed from deploy/run.php and rebuild' : '');
+        // ea-php84 CLI lost pdo_mysql etc. after the host's 8.4.28 patch; a runner
+        // that picks it shows every step green while running nothing (2026-11-26).
+        $altFirst = strpos($data, '/opt/alt/php84') !== false
+            && strpos($data, '/opt/alt/php84') < (int) strpos($data, '/opt/cpanel/ea-php84')
+            && str_contains($data, '$exitCode');
+        printf("  %-5s %s uses ALT-PHP first and checks exit codes\n", $altFirst ? 'ok' : $fail('NO'), $runFile);
     }
     printf("  %-5s deploy/run-health.php (site-agnostic, works on every site)\n",
         $read('deploy/run-health.php') !== false ? 'ok' : $fail('NO'));
